@@ -36,7 +36,7 @@
                     read-node $ .unwrap child-option
                 span $ {}
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult Tag (-> respo.schema/Element) (:features :js-ffi)
+          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult Tag (-> respo.schema/Element) (:features :js-ffi) (:open :decode)
         'comp-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-container (reel on-control on-op)
             let
@@ -128,7 +128,7 @@
                       {} (:class-name css/expand)
                         :style $ {} $ :padding-bottom 400
                       if
-                        list? $ :result state
+                        = :list $ result-kind $ :result state
                         list-> ({})
                           ->
                             require-list $ :result state
@@ -137,7 +137,7 @@
                                 >> states $ str :tree-viewer idx
                                 read-node value
                         if
-                          nil? $ :result state
+                          = :nil $ result-kind $ :result state
                           span $ {}
                           comp-node (>> states :tree-viewer)
                             read-node $ :result state
@@ -165,11 +165,11 @@
                 children $ let
                     previous-children $ fn () $ match (lilac-parser.util/get-field node :previous-results)
                       (:some previous)
-                        if previous (require-list previous) ([])
+                        if (lilac-parser.util/legacy-truthy? previous) (require-list previous) ([])
                       (:none) ([])
                   match (lilac-parser.util/get-field node :results)
                     (:some results)
-                      if results (require-list results) (previous-children)
+                      if (lilac-parser.util/legacy-truthy? results) (require-list results) (previous-children)
                     (:none) (previous-children)
                 has-children? $ or
                   match (lilac-parser.util/get-field node :result)
@@ -208,7 +208,7 @@
                           -> Unit
                         , &unit
                   if
-                    .unwrap-or (lilac-parser.util/get-field node :ok?) false
+                    lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field node :ok?) false
                     span $ {}
                       :class-name $ str-spaced css-label css/font-fancy
                       :inner-text |Ok
@@ -234,14 +234,14 @@
                       :style $ {} $ :background-color (hsl 200 90 60)
                     , None
                   if
-                    not $ .unwrap-or (lilac-parser.util/get-field node :ok?) false
+                    not $ lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field node :ok?) false
                     Some $ span $ {} (:class-name css-label)
                       :inner-text $ str $ .unwrap-or (lilac-parser.util/get-field node :message) |
                       :style $ {} $ :background-color (hsl 0 80 60)
                     , None
                   if
                     and
-                      .unwrap-or (lilac-parser.util/get-field node :ok?) false
+                      lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field node :ok?) false
                       match (lilac-parser.util/get-field node :parser-node)
                         (:some kind) (&= :is kind)
                         (:none) false
@@ -250,7 +250,7 @@
                       :style $ {} $ :background-color (hsl 200 80 70)
                     , None
                   if
-                    .unwrap-or (lilac-parser.util/get-field node :ok?) false
+                    lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field node :ok?) false
                     Some $ span $ {} (:class-name css-label)
                       :inner-text $ display-lispy $ lilac-parser.util/get-field node :value
                       :style $ {}
@@ -278,7 +278,7 @@
                     child-view states node :peek-result
                   , None
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult (-> respo.schema/Component) (:features :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-lazy-child-rendering)
               :code $ quote $ let
@@ -301,8 +301,18 @@
                   :rest $ []
                   :results $ []
                   :previous-results $ [] false
-                assert |folded-invalid-child-is-not-decoded $ string? $ render folded (.assoc node :result false)
-                assert |folded-invalid-peek-is-not-decoded $ string? $ render folded (.assoc node :peek-result 0)
+                assert |folded-invalid-child-is-not-decoded $ match
+                  try-decode-map-as
+                    render folded $ .assoc node :result false
+                    , 'String
+                  (:ok _) true
+                  (:err _) false
+                assert |folded-invalid-peek-is-not-decoded $ match
+                  try-decode-map-as
+                    render folded $ .assoc node :peek-result 0
+                    , 'String
+                  (:ok _) true
+                  (:err _) false
                 assert= "|decode-map-as failed at $: expected map, got bool" $ try
                   render states $ .assoc node :result false
                   fn (message) message
@@ -311,12 +321,20 @@
                   fn (message) message
                 assert |unfolded-child-is-rendered $ includes? (render states good) |child
                 assert |folded-child-is-not-rendered $ not $ includes? (render folded good) |child
-                assert |nil-results-fall-back $ string? $ render states
-                  -> node (.assoc :results nil)
-                    .assoc :previous-results $ []
-                assert |false-results-fall-back $ string? $ render states
-                  -> node (.assoc :results false)
-                    .assoc :previous-results $ []
+                assert |nil-results-fall-back $ match
+                  try-decode-map-as
+                    render states $ -> node (.assoc :results nil)
+                      .assoc :previous-results $ []
+                    , 'String
+                  (:ok _) true
+                  (:err _) false
+                assert |false-results-fall-back $ match
+                  try-decode-map-as
+                    render states $ -> node (.assoc :results false)
+                      .assoc :previous-results $ []
+                    , 'String
+                  (:ok _) true
+                  (:err _) false
                 , &unit
               :tags $ #{} :js-host :parser-gui :unit
             %{} 'TestEntry (:name |preserves-host-text-boundaries)
@@ -387,9 +405,17 @@
           :code $ quote $ defn display-lispy (value-option)
             match value-option
               (:some value) (to-lispy-string value)
-              (:none) (to-lispy-string nil)
+              (:none) |nil
           :examples $ []
           :schema $ quote $ Fn (Option T) (-> String) (:generics T)
+          :tests $ [] $ %{} 'TestEntry (:name |optional-value-display)
+            :code $ quote $ do
+              assert= |nil $ display-lispy $ get
+                {} $ :x 0
+                , :absent
+              assert= |0 $ display-lispy $ get
+                {} $ :x 0
+                , :x
         'input-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn input-text (event)
             match
@@ -404,7 +430,7 @@
               (:none)
                 raise "|decode-map-as failed at $: expected string, got nil"
           :examples $ []
-          :schema $ quote $ Fn T (-> String) (:generics T)
+          :schema $ quote $ Fn T (-> String) (:generics T) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |rejects-missing-and-invalid-event-values)
               :code $ quote $ do
@@ -452,7 +478,7 @@
                     (:ok state) state
                     (:err message) (raise message)
           :examples $ []
-          :schema $ quote $ Fn (Option T) (-> ContainerState) (:generics T)
+          :schema $ quote $ Fn (Option T) (-> ContainerState) (:generics T) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-option-state-initialization)
             :code $ quote $ let
                 initial $ ContainerState :code "|(def a (add 1 2))" :result nil :gui? false
@@ -497,7 +523,7 @@
                     (:ok state) state
                     (:err message) (raise message)
           :examples $ []
-          :schema $ quote $ Fn (Option T) (-> NodeState) (:generics T)
+          :schema $ quote $ Fn (Option T) (-> NodeState) (:generics T) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-option-state-initialization)
             :code $ quote $ let
                 initial $ NodeState :folded? false
@@ -519,6 +545,22 @@
                   fn (message) message
               , &unit
             :tags $ #{} :parser-dispatch :unit
+        'result-kind $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn result-kind (value)
+            cond
+                list? value
+                , :list
+              (nil? value) :nil
+              true :node
+          :examples $ []
+          :schema $ quote $ Fn Input (-> Tag) (:generics Input) (:open :reflect)
+          :tests $ [] $ %{} 'TestEntry (:name |classification)
+            :code $ quote $ do
+              assert= :nil $ result-kind nil
+              assert= :list $ result-kind $ []
+              assert= :node $ result-kind false
+              assert= :node $ result-kind $ {}
+            :tags $ #{} :parser-gui
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns lilac-parser.comp.container
           :require (respo-ui.core :as ui)
@@ -580,17 +622,25 @@
           :doc "|Whether token `x` is one of the candidates in a CharSet."
           :code $ quote $ defn char-set-includes? (items x)
             match items
-              (String text) (includes? text x)
-              (Set xs) (includes? xs x)
+              (String text)
+                includes? text $ decode-map-as x 'String
+              (Set xs)
+                match (try-decode-map-as x 'String)
+                  (:ok token) (includes? xs token)
+                  (:err _) false
           :examples $ []
           :schema $ quote $ Fn CharSet T (-> Bool) (:generics T)
-          :tests $ [] $ %{} 'TestEntry (:name |string-and-set)
-            :code $ quote $ do
-              assert= true $ char-set-includes? |abc |b
-              assert= false $ char-set-includes? |abc |d
-              assert= true $ char-set-includes? (#{} |ab |c) |ab
-              assert= false $ char-set-includes? (#{} |ab |c) |a
-            :tags $ #{} :parser-dispatch :unit
+          :tests $ []
+            %{} 'TestEntry (:name |string-and-set)
+              :code $ quote $ do
+                assert= true $ char-set-includes? |abc |b
+                assert= false $ char-set-includes? |abc |d
+                assert= true $ char-set-includes? (#{} |ab |c) |ab
+                assert= false $ char-set-includes? (#{} |ab |c) |a
+              :tags $ #{} :parser-dispatch :unit
+            %{} 'TestEntry (:name |non-string-set-token)
+              :code $ quote $ assert= false
+                char-set-includes? (#{} |abc) 42
         'char-set-text $ %{} 'CodeEntry
           :doc "|Candidates of a CharSet as one String, for error messages."
           :code $ quote $ defn char-set-text (items)
@@ -604,7 +654,7 @@
           :code $ quote $ defn combine+ (xs & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :combine) (:items xs) (:transform transform)
           :examples $ []
@@ -615,9 +665,22 @@
           :examples $ []
           :schema $ quote $ Map Tag
             Fn (List Dynamic) Rule (-> ParseResult) (:features :io :state)
+        'default-transform $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn default-transform (arg)
+            if (nil? arg) identity arg
+          :examples $ []
+          :schema $ quote $ Fn T (-> Dynamic) (:generics T) (:open :decode)
+          :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-default)
+            :code $ quote $ do
+              assert= 42 $
+                default-transform nil
+                , 42
+              assert= false $ default-transform false
+              assert= |value $
+                default-transform identity
+                , |value
         'defparser $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro defparser (comp-name args value-fn body)
-            assert "|args in a list" $ list? args
             quasiquote $ defn (~ comp-name) (~ args)
               assert "|a function for parser" $ fn? $ ~ value-fn
               {} (:parser-node :component)
@@ -627,11 +690,10 @@
                 :args $ [] $ ~@ args
                 :fn $ fn (~ args) (~ body)
           :examples $ []
-          :schema $ quote $ Macro Syntax Syntax Syntax Syntax
+          :schema $ quote $ Macro Syntax SyntaxList Syntax Syntax
             -> $ Definition Dynamic
         'defparser- $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro defparser- (comp-name args value-fn body)
-            assert "|args in a list" $ list? args
             quasiquote $ defn (~ comp-name) (~ args)
               assert "|a function for parser" $ fn? $ ~ value-fn
               {} (:parser-node :component)
@@ -641,7 +703,7 @@
                 :args $ [] $ ~@ args
                 :fn $ fn (~ args) (~ body)
           :examples $ []
-          :schema $ quote $ Macro Syntax Syntax Syntax Syntax
+          :schema $ quote $ Macro Syntax SyntaxList Syntax Syntax
             -> $ Definition Dynamic
         'dev-check $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro dev-check (& xs) |TODO
@@ -659,13 +721,12 @@
             :features :io :state
         'find-lilac-iter $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn find-lilac-iter (acc attempts content rule)
-            assert "|expects content in sequence" $ list? content
             if (empty? content)
               {} (:result acc) (:attempts attempts)
               let
                   attempt $ lilac-parser.util/require-map $ parse-lilac content rule
                 if
-                  .unwrap-or (lilac-parser.util/get-field attempt :ok?) false
+                  lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field attempt :ok?) false
                   recur
                     &list:append acc $ {}
                       :content $ join-string
@@ -689,7 +750,7 @@
           :code $ quote $ defn interleave+ (x y & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :interleave) (:x x) (:y y) (:transform transform)
           :examples $ []
@@ -698,7 +759,7 @@
           :code $ quote $ defn is+ (x & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :is) (:item x) (:transform transform)
           :examples $ []
@@ -712,7 +773,7 @@
           :code $ quote $ defn many+ (item & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :many) (:item item) (:transform transform)
           :examples $ []
@@ -721,7 +782,7 @@
           :code $ quote $ defn one-of+ (xs & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :one-of) (:items xs) (:transform transform)
           :examples $ []
@@ -730,19 +791,16 @@
           :code $ quote $ defn optional+ (x & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :optional) (:item x) (:transform transform)
           :examples $ []
           :schema $ quote $ Fn Rule (& Arg) (-> Rule) (:generics Arg)
         'or+ $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn or+ (xs & args)
-            when
-              not $ list? xs
-              println "|Expected list passed to or+ :" xs
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :or) (:items xs) (:transform transform)
           :examples $ []
@@ -751,7 +809,7 @@
           :code $ quote $ defn other-than+ (items & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :other-than) (:items items) (:transform transform)
           :examples $ []
@@ -783,7 +841,7 @@
                       result $ lilac-parser.util/require-map $ parse-lilac xs
                         .unwrap $ first ys
                     if
-                      .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                      lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                       recur (&list:append acc result)
                         lilac-parser.util/require-list $ .unwrap $ lilac-parser.util/get-field result :rest
                         &list:rest ys
@@ -843,11 +901,12 @@
                 result $ lilac-parser.util/require-map $ parse-lilac xs item
                 value-fn $ .unwrap $ lilac-parser.util/get-field rule :value-fn
                 blackbox? $ match (lilac-parser.util/get-field rule :blackbox?)
-                  (:some flag) (if flag true false)
+                  (:some flag)
+                    if (lilac-parser.util/legacy-truthy? flag) true false
                   (:none) false
                 rule-name $ lilac-parser.util/require-key rule :name
                 node $ if
-                  .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                  lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                   {} (:ok? true)
                     :value $ let
                         v $ lilac-parser.util/require-key result :value
@@ -859,7 +918,7 @@
                   {} (:ok? false) (:message "|failed branch") (:parser-node :component) (:label rule-name) (:rest xs)
               if blackbox? (assoc node :result nil) (assoc node :result result)
           :examples $ []
-          :schema $ quote $ Fn (List Token) Rule (-> ParseResult) (:generics Token) (:features :io :state)
+          :schema $ quote $ Fn (List Token) Rule (-> ParseResult) (:generics Token) (:features :io :state) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-maker-validation-order)
               :code $ quote $ let
@@ -928,7 +987,7 @@
                 let
                     result $ lilac-parser.util/require-map $ parse-lilac xs x
                   if
-                    .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                    lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                     let
                         next-xs $ lilac-parser.util/require-list $ .unwrap (lilac-parser.util/get-field result :rest)
                       let
@@ -966,9 +1025,11 @@
                 :rest xs
               let
                   item $ match
-                    data-view $ .unwrap $ lilac-parser.util/get-field rule :item
-                    (:string text) text
-                    _ $ raise "|is rule expects a string"
+                    try-decode-map-as
+                      .unwrap $ lilac-parser.util/get-field rule :item
+                      , 'String
+                    (:ok text) text
+                    (:err _) (raise "|is rule expects a string")
                   transform $ lilac-parser.util/get-field rule :transform
                 match
                   seq-strip-beginning xs $ split item |
@@ -995,7 +1056,7 @@
                 result $ lilac-parser.util/require-map $ parse-lilac xs
                   .unwrap $ lilac-parser.util/get-field rule :item
               if
-                .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                 {} (:ok? true) (:parser-node :label)
                   :label $ lilac-parser.util/require-key rule :label
                   :value $ lilac-parser.util/require-key result :value
@@ -1033,7 +1094,7 @@
                 (:err _message) (unknown-node rule)
               raise "|parser expects a rule map"
           :examples $ []
-          :schema $ quote $ Fn Input RuleInput (-> Dynamic) (:generics Input RuleInput) (:features :io :state)
+          :schema $ quote $ Fn Input RuleInput (-> Dynamic) (:generics Input RuleInput) (:features :io :state) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-missing-and-invalid-node)
               :code $ quote $ do
@@ -1332,7 +1393,7 @@
                     result $ parse-lilac xs item
                   if (map? result)
                     if
-                      .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                      lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                       recur (&list:append acc result)
                         require-progress xs $ lilac-parser.util/require-list $ .unwrap (lilac-parser.util/get-field result :rest)
                       if (empty? acc)
@@ -1351,7 +1412,7 @@
                           :peek-result result
                     raise "|parser result expects a map"
           :examples $ []
-          :schema $ quote $ Fn (List Dynamic) Rule (-> ParseResult) (:features :io :state)
+          :schema $ quote $ Fn (List Dynamic) Rule (-> ParseResult) (:features :io :state) (:open :decode)
         'parse-one-of $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-one-of (xs rule)
             match (destruct-list xs)
@@ -1381,7 +1442,7 @@
                 transform $ lilac-parser.util/get-field rule :transform
                 result $ lilac-parser.util/require-map $ parse-lilac xs item
               if
-                .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                 {} (:ok? true)
                   :value $ Some $ let
                       v $ lilac-parser.util/require-key result :value
@@ -1412,7 +1473,7 @@
                       result $ parse-lilac xs $ .unwrap (first rules)
                     if (map? result)
                       if
-                        .unwrap-or (lilac-parser.util/get-field result :ok?) false
+                        lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field result :ok?) false
                         {} (:ok? true)
                           :value $ let
                               v $ lilac-parser.util/require-key result :value
@@ -1426,7 +1487,7 @@
                         recur (&list:rest rules) (&list:append failures result)
                       raise "|parser result expects a map"
           :examples $ []
-          :schema $ quote $ Fn (List Token) Rule (-> ParseResult) (:generics Token) (:features :io :state)
+          :schema $ quote $ Fn (List Token) Rule (-> ParseResult) (:generics Token) (:features :io :state) (:open :decode)
         'parse-other-than $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-other-than (xs rule)
             match (destruct-list xs)
@@ -1462,9 +1523,9 @@
                   xs xs0
                 let
                     result $ parse-lilac xs item
-                    result-map $ lilac-parser.util/require-map $ either result ({})
+                    result-map $ lilac-parser.util/require-map $ if (nil? result) ({}) result
                   if
-                    .unwrap-or (get result-map :ok?) false
+                    lilac-parser.util/legacy-truthy? $ .unwrap-or (get result-map :ok?) false
                     recur (&list:append acc result-map)
                       require-progress xs $ lilac-parser.util/require-list $ .unwrap (get result-map :rest)
                     {} (:ok? true)
@@ -1480,7 +1541,7 @@
                       :results acc
                       :peek-result result
           :examples $ []
-          :schema $ quote $ Fn (List Dynamic) Rule (-> ParseResult) (:features :io :state)
+          :schema $ quote $ Fn (List Dynamic) Rule (-> ParseResult) (:features :io :state) (:open :decode)
         'parse-unicode-range $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-unicode-range (xs rule)
             match (destruct-list xs)
@@ -1489,17 +1550,21 @@
               (:some x0 xss)
                 let
                     min-code $ match
-                      data-view $ .unwrap $ lilac-parser.util/get-field rule :min-code
-                      (:number code) code
-                      _ $ raise "|unicode-range expects numeric :min-code"
+                      try-decode-map-as
+                        .unwrap $ lilac-parser.util/get-field rule :min-code
+                        , 'Number
+                      (:ok code) code
+                      (:err _) (raise "|unicode-range expects numeric :min-code")
                     max-code $ match
-                      data-view $ .unwrap $ lilac-parser.util/get-field rule :max-code
-                      (:number code) code
-                      _ $ raise "|unicode-range expects numeric :max-code"
+                      try-decode-map-as
+                        .unwrap $ lilac-parser.util/get-field rule :max-code
+                        , 'Number
+                      (:ok code) code
+                      (:err _) (raise "|unicode-range expects numeric :max-code")
                     transform $ lilac-parser.util/get-field rule :transform
-                    head-code $ match (data-view x0)
-                      (:string char) (get-char-code char)
-                      _ $ raise "|unicode-range expects a character string"
+                    head-code $ match (try-decode-map-as x0 'String)
+                      (:ok char) (get-char-code char)
+                      (:err _) (raise "|unicode-range expects a character string")
                   if
                     and (>= head-code min-code) (<= head-code max-code)
                     {} (:ok? true)
@@ -1535,9 +1600,9 @@
             Fn (List Dynamic) Rule $ -> Dynamic
             -> Unit
             :features :io :state
+            :open :reflect
         'replace-iter $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn replace-iter (acc attempts content rule replacer) (; echo "|replace iter...")
-            assert "|expects content in list" $ list? content
             match (destruct-list content)
               (:none)
                 {} (:result acc) (:attempts attempts)
@@ -1545,7 +1610,7 @@
                 let
                     attempt $ lilac-parser.util/require-map $ parse-lilac content rule
                   if
-                    .unwrap-or (lilac-parser.util/get-field attempt :ok?) false
+                    lilac-parser.util/legacy-truthy? $ .unwrap-or (lilac-parser.util/get-field attempt :ok?) false
                     let
                         next-content $ require-progress content $ lilac-parser.util/require-list
                           .unwrap $ lilac-parser.util/get-field attempt :rest
@@ -1580,10 +1645,9 @@
             :generics T
         'some+ $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn some+ (x & args)
-            if (nil? x) (raise "|expected non-empty rule")
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :some) (:item x) (:transform transform)
           :examples $ []
@@ -1592,7 +1656,7 @@
           :code $ quote $ defn unicode-range+ (min-code max-code & args)
             let
                 transform $ match (first args)
-                  (:some arg) (either arg identity)
+                  (:some arg) (default-transform arg)
                   (:none) identity
               {} (:parser-node :unicode-range) (:min-code min-code) (:max-code max-code) (:transform transform)
           :examples $ []
@@ -1862,7 +1926,7 @@
           :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if (nil? build-errors)
+            if (js-nullish? build-errors)
               do (remove-watch! *reel :changes) (clear-cache!)
                 add-watch! *reel :changes $ fn (reel prev)
                   hint-fn $ Fn (typed/State schema/Op schema/Store) (typed/State schema/Op schema/Store) (-> Unit) (:features :js-ffi)
@@ -2025,11 +2089,11 @@
           :code $ quote $ defn exactly-ok? (x)
             if (map? x)
               and
-                .unwrap-or (get x :ok?) false
+                lilac-parser.util/legacy-truthy? $ .unwrap-or (get x :ok?) false
                 empty? $ .unwrap $ get x :rest
               raise "|parser test expects a result map"
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
         'is $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn is (x) (assert x "|assertion failed")
           :examples $ []
@@ -2041,10 +2105,10 @@
         'not-ok? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn not-ok? (x)
             if (map? x)
-              not $ .unwrap-or (get x :ok?) false
+              not $ lilac-parser.util/legacy-truthy? $ .unwrap-or (get x :ok?) false
               raise "|parser test expects a result map"
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! () (println |TODO)
           :examples $ []
@@ -2053,11 +2117,11 @@
           :code $ quote $ defn roughly-ok? (x)
             if (map? x)
               and
-                .unwrap-or (get x :ok?) false
+                lilac-parser.util/legacy-truthy? $ .unwrap-or (get x :ok?) false
                 not $ empty? $ .unwrap (get x :rest)
               raise "|parser test expects a result map"
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input)
+          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :decode)
         'test-combine $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftest test-combine
             testing "|is xy" $ is $ exactly-ok?
@@ -2072,15 +2136,21 @@
                 nested-result $ parse-lilac "|{\"a\":{}}" $ object-parser+
               is $ exactly-ok? empty-result
               is $ =
-                .unwrap $ get empty-result :value
+                decode-map-as
+                  .unwrap $ get empty-result :value
+                  Map String Number
                 {}
               is $ exactly-ok? nonempty-result
               is $ =
-                .unwrap $ get nonempty-result :value
+                decode-map-as
+                  .unwrap $ get nonempty-result :value
+                  Map String Number
                 {} $ |a 1
               is $ exactly-ok? nested-result
               is $ =
-                .unwrap $ get nested-result :value
+                decode-map-as
+                  .unwrap $ get nested-result :value
+                  Map String $ Map String Number
                 {} $ |a $ {}
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :state)
@@ -2310,7 +2380,7 @@
             if (nil? f) value $ if (fn? f) (f value)
               raise $ str "|lilac rule :transform expects a function, got " f
           :examples $ []
-          :schema $ quote $ Fn Transform Value (-> Dynamic) (:generics Transform Value)
+          :schema $ quote $ Fn Transform Value (-> Dynamic) (:generics Transform Value) (:open :decode)
         'get-field $ %{} 'CodeEntry
           :doc "|Looks up an optional field without conflating a missing key with a stored nil."
           :code $ quote $ defn get-field (data key) (get data key)
@@ -2328,6 +2398,21 @@
           :schema $ quote $ Fn Input
             -> $ List Dynamic
             :generics Input
+            :open :decode
+        'legacy-truthy? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn legacy-truthy? (value)
+            if (bool? value) value $ not $ or (nil? value)
+              = (type-of value) :unit
+          :examples $ []
+          :schema $ quote $ Fn T (-> Bool) (:generics T) (:open :reflect)
+          :tests $ [] $ %{} 'TestEntry (:name |legacy-values)
+            :code $ quote $ do
+              assert= false $ legacy-truthy? nil
+              assert= false $ legacy-truthy? &unit
+              assert= false $ legacy-truthy? false
+              assert= true $ legacy-truthy? true
+              assert= true $ legacy-truthy? 0
+              assert= true $ legacy-truthy? |
         'require-key $ %{} 'CodeEntry
           :doc "|Value stored under key, which may itself be nil; raises with the key when the key is missing."
           :code $ quote $ defn require-key (data key)
@@ -2346,6 +2431,7 @@
           :schema $ quote $ Fn Input
             -> $ List Dynamic
             :generics Input
+            :open :decode
         'require-map $ %{} 'CodeEntry
           :doc "|Checks that value is a Tag-keyed map and returns it; raises \"parser expects a map\" otherwise."
           :code $ quote $ defn require-map (value)
