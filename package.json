@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@calcit/procs": "0.52.0"
+    "@calcit/procs": "0.53.0"
   },
   "dependenciesMeta": {
     "esbuild": {
