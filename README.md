@@ -212,7 +212,7 @@ MIT
 
 ### Development
 
-使用 Node.js 24、Yarn 4.18.0、Caps 0.1.2 与 Calcit 0.44.0：
+使用 Node.js 24、Yarn 4.18.0、Caps 0.1.2 与 Calcit 0.53.0：
 
 ```sh
 caps --strict --ci
