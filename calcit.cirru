@@ -32,11 +32,14 @@
                   non-nil? $ .unwrap child-option
                 div
                   {} $ :style $ {} (:padding-left 16) (:margin-top 8)
-                  comp-node (>> states field)
+                  comp-node
+                    >>
+                      decode-map-as states $ Map Dynamic Dynamic
+                      , field
                     read-node $ .unwrap child-option
                 span $ {}
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult Tag (-> respo.schema/Element) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn T lilac-parser.core/ParseResult Tag (-> respo.schema/Element) (:generics T) (:features :js-ffi) (:open :decode)
         'comp-container $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-container (reel on-control on-op)
             let
@@ -160,6 +163,7 @@
         'comp-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-node (states node)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 cursor-option $ lilac-parser.util/get-field states :cursor
                 state $ read-node-state $ lilac-parser.util/get-field states :data
                 children $ let
@@ -278,7 +282,7 @@
                     child-view states node :peek-result
                   , None
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult (-> respo.schema/Component) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn T lilac-parser.core/ParseResult (-> respo.schema/Component) (:generics T) (:features :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-lazy-child-rendering)
               :code $ quote $ let
