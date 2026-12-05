@@ -11,9 +11,9 @@ For JSON, use `parse-lilac` with the rules in the `lilac-parser.demo.json` names
 the current browser button does not select the JSON parser. Load EDN displays an
 existing parsing result rather than changing that parser.
 
-### 0.1.2 候选 / Calcit 0.58.2
+### 0.1.2 候选 / Calcit 0.60.1
 
-使用者需配对 Calcit / `@calcit/procs` 0.58.2 并重新安装依赖、生成 JS。解析器规则、自定义结果与 GUI 行为保持原有合同。
+使用者需配对 Calcit / `@calcit/procs` 0.60.1 并重新安装依赖、生成 JS。解析器规则、自定义结果与 GUI 行为保持原有合同。
 
 ### 历史迁移 / Calcit 0.44.0
 
@@ -212,7 +212,7 @@ MIT
 
 ### Development
 
-使用 Node.js 24、Yarn 4.18.0、Caps 0.1.2 与 Calcit 0.58.2：
+使用 Node.js 24、Yarn 4.18.0、Caps 0.1.2 与 Calcit 0.60.1：
 
 ```sh
 caps --strict --ci
