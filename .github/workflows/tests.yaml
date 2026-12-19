@@ -62,7 +62,7 @@ jobs:
 
       - name: Keep unresolved weak types from growing
         env:
-          UNRESOLVED_LIMIT: "31"
+          UNRESOLVED_LIMIT: "3"
         run: |
           set -euo pipefail
           actual="$(calcit calcit.cirru analyze weak-types --summary-only --format json | jq -e '.data.summary.intents.unresolved')"
@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           repository: calcit-lang/calcit
-          ref: 0.61.0
+          ref: 0.68.0
           path: .calcit/core-test-tools
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -101,9 +101,10 @@ jobs:
         run: |
           CALCIT_BIN="$(command -v calcit)"
           export CALCIT_BIN
+          calcit test --tag parser-dispatch --require-match
           node .calcit/core-test-tools/scripts/run-core-tests.mjs \
             --snapshot calcit.cirru --entry default --tag parser-dispatch \
-            --backend native,js \
+            --backend js \
             --exclusions .calcit/core-test-tools/scripts/core-tests-exclusions.cirru \
             --support-matrix .calcit/core-test-tools/docs/installation/wasm-support.md
           node .calcit/core-test-tools/scripts/run-core-tests.mjs \
