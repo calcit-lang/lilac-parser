@@ -1775,6 +1775,10 @@
           :code $ quote $ defref *persist-timer None
           :examples $ []
           :schema $ quote $ Ref (Option Number)
+        '*persistence-enabled? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *persistence-enabled? false
+          :examples $ []
+          :schema $ quote $ Ref Bool
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel (typed/new-reel schema/store)
           :examples $ []
@@ -1797,16 +1801,39 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn *dispatch-op (-> Unit) (:features :io :state)
-        'main! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn main! ()
-            println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? $ calcit.js/load-console-formatter!
-            render-app!
-            listen-devtools! |k on-control!
+        'enable-persistence! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn enable-persistence! () (reset! *persistence-enabled? true)
             js-ffi.browser/add-event-listener! |beforeunload $ fn (event)
               fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :js-ffi)
               persist-storage!
             restart-persistence!
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
+        'main! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn main! ()
+            println "|Running mode:" $ if config/dev? |dev |release
+            if config/dev? $ calcit.js/load-console-formatter!
+            let
+                restore-error $ match
+                  js-ffi.browser/storage-get $ :storage-key config/site
+                  (:none) None
+                  (:some raw)
+                    match (schema/decode-storage raw)
+                      (:ok restored)
+                        do
+                          reset! *reel $ next-reel $ schema/Op :hydrate-storage restored
+                          , None
+                      (:err reason) (Some reason)
+              render-app!
+              listen-devtools! |k on-control!
+              match restore-error
+                (:none) (enable-persistence!)
+                (:some reason)
+                  do
+                    js-ffi.shared/console-error! $ str "|Failed to restore saved storage; keeping original storage intact: " reason
+                    (js-cast hud! (Fn String String (-> Unit)))
+                      , |error $ str "|Storage restore failed: " reason
             println "|App started."
             , &unit
           :examples $ []
@@ -1830,7 +1857,7 @@
         'persist-storage! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-storage! ()
             js-ffi.browser/storage-set! (:storage-key config/site)
-              format-cirru-edn $ :store @*reel
+              schema/encode-storage $ :store @*reel
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
@@ -1840,7 +1867,7 @@
               do (clear-cache!)
                 reset! *reel $ reloaded-reel
                 render-app!
-                restart-persistence!
+                when @*persistence-enabled? $ restart-persistence!
                 (js-cast hud! (Fn String String (-> Unit)))
                   , |ok~ |Ok
               (js-cast hud! (Fn String JsObject (-> Unit)))
@@ -1991,6 +2018,182 @@
           :tests $ [] $ %{} 'TestEntry (:name |rejects-non-enum)
             :code $ quote $ assert= (Result :err "|unknown application operation") (decode-op |content)
             :tags $ #{} :parser-dispatch
+        'decode-storage $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-storage (raw)
+            match (edn:parse raw)
+              (:err reason)
+                Result :err $ str "|Failed to parse saved storage: " reason
+              (:ok edn-val)
+                match edn-val
+                  (:map entries)
+                    let
+                        content-res $ match
+                          get entries $ EdnValue :tag |content
+                          (:none) (Result :ok |)
+                          (:some v)
+                            match v
+                              (:string s) (Result :ok s)
+                              _ $ Result :err "|Saved storage :content must be a String"
+                        states-res $ match
+                          get entries $ EdnValue :tag |states
+                          (:none)
+                            Result :ok $ assert-type ({}) respo.schema/States
+                          (:some v)
+                            match v
+                              (:map state-entries)
+                                let
+                                    init $ assert-type ({}) respo.schema/States
+                                  Result :ok $ foldl state-entries init $ fn (acc pair)
+                                    assoc acc
+                                      edn->state-value $ &list:nth pair 0
+                                      edn->state-value $ &list:nth pair 1
+                              _ $ Result :err "|Saved storage :states must be a Map"
+                      match content-res
+                        (:ok content)
+                          match states-res
+                            (:ok states)
+                              Result :ok $ Store :states states :content content
+                            (:err msg) (Result :err msg)
+                        (:err msg) (Result :err msg)
+                  _ $ Result :err "|Saved storage must be a Map"
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result Store String
+          :tests $ [] $ %{} 'TestEntry (:name |accepts-empty-and-rejects-corrupt-storage)
+            :code $ quote $ do
+              match (decode-storage |{})
+                (:ok restored)
+                  do
+                    assert= | $ :content restored
+                    assert= true $ empty? $ :states restored
+                (:err reason)
+                  raise $ str "|expected empty map to decode, got: " reason
+              assert= true $ match (decode-storage "|do 42")
+                (:err _) true
+                (:ok _) false
+              assert= true $ match (decode-storage "|{} (:content 123)")
+                (:err _) true
+                (:ok _) false
+              assert= true $ match (decode-storage "|{} (:states |bad)")
+                (:err _) true
+                (:ok _) false
+              assert= true $ match (decode-storage "|%{} 'Store (:content |)")
+                (:err _) true
+                (:ok _) false
+              assert= true $ match (decode-storage "|(")
+                (:err _) true
+                (:ok _) false
+            :tags $ #{} :parser-dispatch
+        'edn->state-value $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn->state-value (v)
+            match v
+              (:nil) None
+              (:bool b) b
+              (:number n) n
+              (:string s) s
+              (:tag t) (to-tag t)
+              (:symbol s) (to-symbol s)
+              (:list xs) (map xs edn->state-value)
+              (:set xs)
+                let
+                    init $ assert-type (#{}) (Set respo.schema/StateValue)
+                  foldl (.to-list xs) init $ fn (acc item)
+                    include acc $ edn->state-value item
+              (:map m)
+                let
+                    init $ assert-type ({}) (Map respo.schema/StateValue respo.schema/StateValue)
+                  foldl m init $ fn (acc pair)
+                    assoc acc
+                      edn->state-value $ &list:nth pair 0
+                      edn->state-value $ &list:nth pair 1
+          :examples $ []
+          :schema $ quote $ Fn EdnValue (-> respo.schema/StateValue)
+        'encode-storage $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn encode-storage (store)
+            let
+                seed $ assert-type ({}) (Map EdnValue EdnValue)
+                entries $ -> seed
+                  assoc (EdnValue :tag |content)
+                    EdnValue :string $ :content store
+                  assoc (EdnValue :tag |states)
+                    state-value->edn $ :states store
+              edn:format $ EdnValue :map entries
+          :examples $ []
+          :schema $ quote $ Fn Store (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |roundtrip-persisted-store)
+            :code $ quote $ let
+                inner-result $ assert-type
+                  {} (:ok? true) (:value |ok)
+                  Map respo.schema/StateValue respo.schema/StateValue
+                inner-data $ assert-type
+                  {} (:code "|(persist migration)") (:gui? true)
+                    :result $ Some inner-result
+                  Map respo.schema/StateValue respo.schema/StateValue
+                states $ assoc
+                  assert-type ({}) respo.schema/States
+                  , :data inner-data
+                original $ Store :states states :content |demo
+                encoded $ encode-storage original
+              match (decode-storage encoded)
+                (:ok restored)
+                  do
+                    assert= |demo $ :content restored
+                    match
+                      .unwrap $ get (:states restored) :data
+                      (Map restored-data)
+                        do
+                          assert= "|(persist migration)" $ .unwrap $ get restored-data :code
+                          assert= true $ .unwrap $ get restored-data :gui?
+                          assert= inner-result $ .unwrap $ get restored-data :result
+                      _ $ raise "|expected restored :data to be a Map"
+                (:err reason)
+                  raise $ str "|expected roundtrip restore to succeed, got: " reason
+            :tags $ #{} :parser-dispatch
+        'state-value->edn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn state-value->edn (v)
+            cond
+                nil? v
+                EdnValue :nil
+              (bool? v) (EdnValue :bool v)
+              (number? v) (EdnValue :number v)
+              (string? v) (EdnValue :string v)
+              (tag? v)
+                EdnValue :tag $ to-string v
+              (symbol? v)
+                EdnValue :symbol $ to-string v
+              (enum? v)
+                match v
+                  (:none) (EdnValue :nil)
+                  (:some inner)
+                    identity $ state-value->edn inner
+                  _ $ EdnValue :nil
+              true $ match (try-struct->map v)
+                (:some m)
+                  let
+                      init $ assert-type ({}) (Map EdnValue EdnValue)
+                    EdnValue :map $ foldl (to-pairs m) init $ fn (acc pair)
+                      assoc acc
+                        state-value->edn $ &list:nth pair 0
+                        state-value->edn $ &list:nth pair 1
+                (:none)
+                  cond
+                      map? v
+                      let
+                          init $ assert-type ({}) (Map EdnValue EdnValue)
+                        EdnValue :map $ foldl (to-pairs v) init $ fn (acc pair)
+                          assoc acc
+                            state-value->edn $ &list:nth pair 0
+                            state-value->edn $ &list:nth pair 1
+                    (list? v)
+                      EdnValue :list $ map v state-value->edn
+                    (set? v)
+                      let
+                          init $ assert-type (#{}) (Set EdnValue)
+                        EdnValue :set $ foldl (.to-list v) init $ fn (acc item)
+                          include acc $ state-value->edn item
+                    true $ EdnValue :nil
+          :examples $ []
+          :schema $ quote $ Fn Input (-> EdnValue) (:generics Input) (:open :decode)
         'store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def store
             Store :states ({}) :content |
