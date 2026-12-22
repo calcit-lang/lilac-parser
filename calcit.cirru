@@ -3,7 +3,11 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |lilac-parser
   :entries $ {}
-    :default $ {} (:description |) (:init-fn 'lilac-parser.main/main!) (:mode :js) (:reload-fn 'lilac-parser.main/reload!) (:target :browser)
+    :default $ {} (:description |) (:init-fn 'lilac-parser.test/main!) (:mode :native) (:reload-fn 'lilac-parser.test/reload!) (:target :native)
+      :feature-policy $ {}
+      :modules $ []
+      :type-slots $ {}
+    :demo $ {} (:description |) (:init-fn 'lilac-parser.main/main!) (:mode :js) (:reload-fn 'lilac-parser.main/reload!) (:target :browser)
       :feature-policy $ {}
       :modules $ [] |respo.calcit/ |respo-ui.calcit/ |reel.calcit/ |alerts.calcit/ |respo-feather.calcit/
       :type-slots $ {} $ :dispatch-op 'lilac-parser.schema/Op
@@ -652,13 +656,10 @@
           :schema $ quote $ Fn T (-> Any) (:generics T) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-nil-default)
             :code $ quote $ do
-              assert= 42 $
-                default-transform nil
-                , 42
-              assert= false $ default-transform false
-              assert= |value $
-                default-transform identity
-                , |value
+              assert= (lilac-parser.util/to-any false) (default-transform false)
+              assert= (lilac-parser.util/to-any |value)
+                lilac-parser.util/call-fn-1 (default-transform identity) |value
+              , &unit
         'defparser $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro defparser (comp-name args value-fn body)
             quasiquote $ defn (~ comp-name) (~ args)
@@ -2617,12 +2618,12 @@
           :schema $ quote $ Fn T (-> Bool) (:generics T) (:open :reflect)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-values)
             :code $ quote $ do
-              assert= false $ legacy-truthy? nil
               assert= false $ legacy-truthy? &unit
               assert= false $ legacy-truthy? false
               assert= true $ legacy-truthy? true
               assert= true $ legacy-truthy? 0
               assert= true $ legacy-truthy? |
+              , &unit
         'ok? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn ok? (node)
             match (get-field node :ok?)

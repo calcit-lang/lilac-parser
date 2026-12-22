@@ -51,21 +51,23 @@ jobs:
           calcit --version
           calcit calcit.cirru edit format
           git diff --exit-code --quiet -- calcit.cirru
-          calcit calcit.cirru --check-only --all-defs
+          calcit calcit.cirru --check-only --all-defs --include-tests
+          calcit calcit.cirru --entry demo --check-only
           calcit calcit.cirru --entry test --check-only
-          calcit calcit.cirru fix --workflow strict --verify --format json | jq -e '.data.workflow.status == "passed" and .diagnostics == []'
+          calcit calcit.cirru --entry demo fix --workflow strict --verify --format json | jq -e '.data.workflow.status == "passed" and .diagnostics == []'
           calcit calcit.cirru --check-only \
             --ns lilac-parser.core --ns lilac-parser.util --ns lilac-parser.preset \
-            --ns lilac-parser.test --ns lilac-parser.comp.container --ns lilac-parser.main \
-            --ns lilac-parser.config --ns lilac-parser.schema --ns lilac-parser.updater \
-            --ns lilac-parser.demo.json --ns lilac-parser.demo.s-expr --format edn
+            --ns lilac-parser.test --ns lilac-parser.demo.json --ns lilac-parser.demo.s-expr --format edn
+          calcit calcit.cirru --entry demo --check-only \
+            --ns lilac-parser.comp.container --ns lilac-parser.main \
+            --ns lilac-parser.config --ns lilac-parser.schema --ns lilac-parser.updater --format edn
 
       - name: Keep unresolved weak types from growing
         env:
           UNRESOLVED_LIMIT: "3"
         run: |
           set -euo pipefail
-          actual="$(calcit calcit.cirru analyze weak-types --summary-only --format json | jq -e '.data.summary.intents.unresolved')"
+          actual="$(calcit calcit.cirru --entry demo analyze weak-types --summary-only --format json | jq -e '.data.summary.intents.unresolved')"
           echo "unresolved weak types: ${actual} (limit ${UNRESOLVED_LIMIT})"
           if (( actual > UNRESOLVED_LIMIT )); then
             echo "::error title=Unresolved weak types grew::${actual} > ${UNRESOLVED_LIMIT}. Type the new positions with concrete types, or keep real host values inside :js-ffi adapters."
@@ -83,35 +85,12 @@ jobs:
           calcit --entry test --emit-path js-out js
           node test.mjs
 
-      - name: Load released definition-test runner
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: calcit-lang/calcit
-          ref: 0.70.0
-          path: .calcit/core-test-tools
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/run-core-tests.mjs
-            /scripts/core-test-protocol.mjs
-            /scripts/core-tests-exclusions.cirru
-            /docs/installation/wasm-support.md
-
       - name: Replay attached parser contracts and JavaScript UI boundaries
         run: |
-          CALCIT_BIN="$(command -v calcit)"
-          export CALCIT_BIN
-          calcit test --tag parser-dispatch --require-match
-          node .calcit/core-test-tools/scripts/run-core-tests.mjs \
-            --snapshot calcit.cirru --entry default --tag parser-dispatch \
-            --backend js \
-            --exclusions .calcit/core-test-tools/scripts/core-tests-exclusions.cirru \
-            --support-matrix .calcit/core-test-tools/docs/installation/wasm-support.md
-          node .calcit/core-test-tools/scripts/run-core-tests.mjs \
-            --snapshot calcit.cirru --entry default --tag parser-gui \
-            --backend js \
-            --exclusions .calcit/core-test-tools/scripts/core-tests-exclusions.cirru \
-            --support-matrix .calcit/core-test-tools/docs/installation/wasm-support.md
+          set -euo pipefail
+          calcit test --require-match
+          calcit test --tag parser-dispatch --backend native,js --require-match
+          calcit --entry demo test --tag parser-gui --backend js --require-match
 
       - name: Select frontend CDN path
         id: asset-path
@@ -132,7 +111,7 @@ jobs:
 
       - name: Build frontend
         run: |
-          calcit calcit.cirru js
+          calcit calcit.cirru --entry demo js
           yarn vite build --base="$VITE_BASE_URL"
 
       - name: Check COS credentials

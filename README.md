@@ -11,6 +11,12 @@ For JSON, use `parse-lilac` with the rules in the `lilac-parser.demo.json` names
 the current browser button does not select the JSON parser. Load EDN displays an
 existing parsing result rather than changing that parser.
 
+### Library / Demo Separation & Calcit 0.74.4
+
+- **纯库核心命名空间**（`lilac-parser.core`、`lilac-parser.util`、`lilac-parser.preset`、`lilac-parser.demo.json`、`lilac-parser.demo.s-expr`）：运行期依赖已清空（`deps.cirru` 中 `:dependencies $ {}`），默认入口 `default` 不装载任何 Respo / 浏览器模块，在 Calcit `0.74.4` 上通过 `native` 与 `js` 后端回归。
+- **浏览器 Demo 入口**（`--entry demo`）：`Respo/respo.calcit`、`Respo/respo-ui.calcit`、`Respo/reel.calcit`、`Respo/alerts.calcit`、`Respo/respo-feather.calcit` 移入 `:dev-dependencies`，仅在 `--entry demo` 中装载，构建与 UI 交互保持不变。
+- **边界说明**：`lilac-parser.core` 保留开放的 Tag 键 Map `Rule` / `ParseResult` 及 `*custom-methods` 自定义规则注册合同，因此不属于 Static Core / WASM 目标，当前支持范围为 `native` 与 `js`。
+
 ### 0.1.2 候选 / Calcit 0.61.0
 
 使用者需配对 Calcit / `@calcit/procs` 0.61.0 并重新安装依赖、生成 JS。解析器规则、自定义结果与 GUI 行为保持原有合同。
@@ -212,19 +218,23 @@ MIT
 
 ### Development
 
-使用 Node.js 24、Yarn 4.18.0、Caps 0.1.2 与 Calcit 0.61.0：
+使用 Node.js 24、Yarn 4.18.0、Caps 0.1.2 与 Calcit 0.74.4：
 
 ```sh
 caps --strict --ci
 yarn install --immutable
 caps verify --toolchain
-calcit --check-only --all-defs
+calcit --check-only --all-defs --include-tests
+calcit --entry demo --check-only
 calcit --entry test --check-only
-calcit fix --workflow strict --verify
+calcit --entry demo fix --workflow strict --verify
+calcit test --require-match
+calcit test --tag parser-dispatch --backend native,js --require-match
+calcit --entry demo test --tag parser-gui --backend js --require-match
 calcit --entry test
 calcit --entry test --emit-path js-out js
 node test.mjs
-calcit js
+calcit --entry demo js
 yarn vite build --base=./
 ```
 
