@@ -6,6 +6,8 @@ Lilac Parser
 
 Online demo http://repo.calcit-lang.org/lilac-parser/
 
+在线浏览源码：[Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/lilac-parser)。
+
 The browser Parse button demonstrates S-expressions, such as `(def a (add 1 2))`.
 For JSON, use `parse-lilac` with the rules in the `lilac-parser.demo.json` namespace;
 the current browser button does not select the JSON parser. Load EDN displays an
