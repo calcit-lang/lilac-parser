@@ -3,12 +3,12 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |lilac-parser
   :entries $ {}
-    :default $ {} (:init-fn 'lilac-parser.test/main!) (:mode :native) (:reload-fn 'lilac-parser.test/reload!) (:target :native)
+    :default $ {} (:init-fn 'lilac-parser.test/main!) (:reload-fn 'lilac-parser.test/reload!) (:target :native)
       :modules $ []
-    :demo $ {} (:init-fn 'lilac-parser.main/main!) (:mode :js) (:reload-fn 'lilac-parser.main/reload!) (:target :browser)
+    :demo $ {} (:init-fn 'lilac-parser.main/main!) (:reload-fn 'lilac-parser.main/reload!) (:target :browser)
       :modules $ [] |respo.calcit/ |respo-ui.calcit/ |reel.calcit/ |alerts.calcit/ |respo-feather.calcit/
       :type-slots $ {} $ :dispatch-op 'lilac-parser.schema/Op
-    :test $ {} (:init-fn 'lilac-parser.test/main!) (:mode :native) (:reload-fn 'lilac-parser.test/reload!) (:target :native)
+    :test $ {} (:init-fn 'lilac-parser.test/main!) (:reload-fn 'lilac-parser.test/reload!) (:target :native)
       :modules $ []
   :files $ {}
     'lilac-parser.comp.container $ %{} 'FileEntry
@@ -197,10 +197,9 @@
                   if has-children?
                     comp-icon
                       if (:folded? state) :play :chevron-down
-                      {} (:font-size 14)
+                      {} (:size 14)
                         :color $ if (:folded? state) (hsl 200 80 40) (hsl 200 80 80)
-                        :margin 8
-                        :cursor :pointer
+                        :style $ {} (:margin 8) (:cursor :pointer)
                       fn (e d!)
                         fn-type $ Fn respo.schema/RespoEvent
                           Fn lilac-parser.schema/Op (-> Unit) (:features :io :state)
@@ -211,10 +210,9 @@
                           respo.schema/state-value $ struct-with state $ :folded?
                             not $ :folded? state
                     comp-icon :minus
-                      {} (:font-size 14)
+                      {} (:size 14)
                         :color $ hsl 200 80 90
-                        :margin 8
-                        :cursor :pointer
+                        :style $ {} (:margin 8) (:cursor :pointer)
                       fn (e d!)
                         fn-type $ Fn respo.schema/RespoEvent
                           Fn lilac-parser.schema/Op (-> Unit) (:features :io :state)
@@ -1715,7 +1713,7 @@
         'enable-persistence! $ %{} 'CodeEntry
           :code $ quote $ defn enable-persistence! () (reset! *persistence-enabled? true)
             js-ffi.browser/add-event-listener! |beforeunload $ fn (event)
-              fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :js-ffi)
+              fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :js-ffi :state)
               persist-storage!
             restart-persistence!
             , &unit
