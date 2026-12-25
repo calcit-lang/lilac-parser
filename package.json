@@ -9,9 +9,6 @@
     "vite": "^5.2.6"
   },
   "license": "MIT",
-  "dependencies": {
-    "@calcit/procs": "0.78.0"
-  },
   "dependenciesMeta": {
     "esbuild": {
       "built": true
