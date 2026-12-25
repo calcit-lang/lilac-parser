@@ -35,7 +35,7 @@ jobs:
           yarn --version
 
       - id: calcit
-        uses: calcit-lang/setup-calcit@v1.6.0
+        uses: calcit-lang/setup-calcit@v1.6.1
         with:
           tools: calcit,caps
           deps-file: deps.cirru
@@ -92,29 +92,11 @@ jobs:
           calcit test --tag parser-dispatch --backend native,js --require-match
           calcit --entry demo test --tag parser-gui --backend js --require-match
 
-      - name: Load released shared test runner
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: calcit-lang/calcit
-          ref: ${{ steps.calcit.outputs.version }}
-          path: .calcit/core-test-tools
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/run-core-tests.mjs
-            /scripts/core-test-protocol.mjs
-            /scripts/core-tests-exclusions.cirru
-            /docs/installation/wasm-support.md
-
       - name: Replay portable parser contracts on native and JavaScript
         run: |
-          export CALCIT_BIN="$(command -v calcit)"
-          node .calcit/core-test-tools/scripts/run-core-tests.mjs \
-            --snapshot calcit.cirru --entry default \
-            --target lilac-parser.util --target lilac-parser.demo.json \
-            --backend native,js \
-            --exclusions .calcit/core-test-tools/scripts/core-tests-exclusions.cirru \
-            --support-matrix .calcit/core-test-tools/docs/installation/wasm-support.md
+          set -euo pipefail
+          calcit calcit.cirru test --entry default --ns lilac-parser.util --backend native,js --require-match
+          calcit calcit.cirru test --entry default --ns lilac-parser.demo.json --backend native,js --require-match
 
       - name: Select frontend CDN path
         id: asset-path
