@@ -41,7 +41,7 @@
                     _ $ span $ {}
                 (:none)
                   span $ {}
-          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult Tag (-> respo.schema/Element) (:features :js-ffi)
+          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult Tag (-> respo.schema/Element) (:features :io :js-ffi :state)
         'comp-container $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-container (reel on-control on-op)
             let
@@ -311,7 +311,7 @@
                     child-view states node :result
                     child-view states node :peek-result
                   , None
-          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn respo.schema/States lilac-parser.core/ParseResult (-> respo.schema/Component) (:features :io :js-ffi :state)
           :tests $ []
             %{} 'TestEntry (:name |preserves-lazy-child-rendering)
               :code $ quote $ let
@@ -1925,7 +1925,7 @@
           :code $ quote $ defn reloaded-reel () (typed/refresh updater @*reel schema/store)
           :schema $ quote $ Fn
             -> $ typed/State schema/Op schema/Store
-            :features :js-ffi :state
+            :features :io :js-ffi :state
         'render-app! $ %{} 'CodeEntry
           :code $ quote $ defn render-app! ()
             with-memo-frame $ fn () $ render! (mount-target)
